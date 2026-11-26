@@ -71,6 +71,7 @@ const VALID_GYM_ROLES = ["GYM_ADMIN", "TRAINER", "MEMBER"];
 /**
  * Actualiza los roles de gym de un miembro (agrega y/o quita).
  * Si se agregan roles, el último rol agregado queda como active_role.
+ * Si se quita TRAINER, se desasignan los miembros que tenía a cargo.
  * La autorización (GYM_ADMIN del gym) se hace en el middleware.
  *
  * @param {string} gymId
@@ -101,7 +102,14 @@ export const updateMemberRoles = async (gymId, userId, { add = [], remove = [] }
     lastAddedRole ??
     (finalRoles.includes(membership.active_role) ? membership.active_role : finalRoles[0]);
 
-  return await gymMembershipRepository.setGymRoles(membership.id, finalRoles, activeRole);
+  const updated = await gymMembershipRepository.setGymRoles(membership.id, finalRoles, activeRole);
+
+  // Si deja de ser TRAINER, sus miembros asignados quedan sin entrenador.
+  if (membership.gym_roles.includes("TRAINER") && !roles.has("TRAINER")) {
+    await gymMembershipRepository.clearTrainerAssignments(userId);
+  }
+
+  return updated;
 };
 
 export const getNewMembersStats = async (gymId) => {

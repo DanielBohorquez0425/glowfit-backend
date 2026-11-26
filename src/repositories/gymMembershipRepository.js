@@ -76,6 +76,13 @@ export const setGymRoles = async (membershipId, roles, activeRole) => {
   });
 };
 
+export const clearTrainerAssignments = async (trainerId) => {
+  return await prisma.gym_memberships.updateMany({
+    where: { trainer_id: trainerId },
+    data: { trainer_id: null },
+  });
+};
+
 export const setActiveRole = async (membershipId, role) => {
   const membership = await prisma.gym_memberships.findUnique({
     where: { id: membershipId },
