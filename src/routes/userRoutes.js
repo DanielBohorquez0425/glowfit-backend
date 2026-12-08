@@ -3,6 +3,7 @@ import {
   register,
   login,
   googleLogin,
+  appleLogin,
   logout,
   getUsers,
   getProfile,
@@ -32,6 +33,7 @@ const router = express.Router();
 router.post("/register", authLimiter, register);
 router.post("/login", authLimiter, login);
 router.post("/google", googleAuthLimiter, googleLogin);
+router.post("/apple", googleAuthLimiter, appleLogin);
 router.post("/forgot-password", authLimiter, forgotPassword);
 router.post("/verify-reset-code", authLimiter, verifyResetCode);
 router.post("/reset-password", authLimiter, resetPassword);

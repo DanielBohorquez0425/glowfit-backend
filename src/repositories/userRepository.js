@@ -142,6 +142,43 @@ export const linkGoogleId = async (id, data) => {
   });
 };
 
+export const findByAppleIdIncludingDeleted = async (appleId) => {
+  return await prisma.user.findFirst({
+    where: { apple_id: appleId },
+    select: { id: true, deleted_at: true },
+  });
+};
+
+export const findByAppleIdWithMembership = async (appleId) => {
+  return await prisma.user.findFirst({
+    where: { apple_id: appleId, deleted_at: null },
+    select: userWithMembershipSelect,
+  });
+};
+
+export const linkAppleId = async (id, data) => {
+  return await prisma.user.update({
+    where: { id },
+    data,
+    select: { id: true },
+  });
+};
+
+export const findAppleCredentials = async (id) => {
+  return await prisma.user.findUnique({
+    where: { id },
+    select: { apple_id: true, apple_refresh_token: true },
+  });
+};
+
+export const setAppleRefreshToken = async (id, refreshToken) => {
+  return await prisma.user.update({
+    where: { id },
+    data: { apple_refresh_token: refreshToken },
+    select: { id: true },
+  });
+};
+
 export const create = async (data) => {
   return await prisma.user.create({
     data,
