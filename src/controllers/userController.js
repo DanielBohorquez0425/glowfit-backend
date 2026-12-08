@@ -81,6 +81,53 @@ export const googleLogin = async (req, res) => {
   }
 };
 
+// Login con Apple (identityToken del SDK nativo de Sign in with Apple)
+export const appleLogin = async (req, res) => {
+  const { identityToken, authorizationCode, fullName } = req.body;
+
+  if (!identityToken || typeof identityToken !== "string") {
+    return res.status(400).json({ error: "El identityToken es obligatorio" });
+  }
+  if (authorizationCode !== undefined && typeof authorizationCode !== "string") {
+    return res.status(400).json({ error: "El authorizationCode debe ser un texto" });
+  }
+  if (
+    fullName !== undefined &&
+    (fullName === null || typeof fullName !== "object" || Array.isArray(fullName))
+  ) {
+    return res.status(400).json({ error: "El fullName debe ser un objeto" });
+  }
+
+  try {
+    const result = await userService.appleLogin({ identityToken, authorizationCode, fullName });
+    return res.json(result);
+  } catch (error) {
+    if (
+      error.message === "INVALID_APPLE_TOKEN" ||
+      error.message === "APPLE_EMAIL_NOT_VERIFIED" ||
+      error.message === "Credenciales inválidas"
+    ) {
+      return res.status(401).json({ error: error.message });
+    }
+    if (error.message === "APPLE_EMAIL_REQUIRED") {
+      return res.status(400).json({ error: "El token de Apple no incluye un email" });
+    }
+    if (error.message === "APPLE_ACCOUNT_CONFLICT") {
+      return res.status(409).json({ error: "Existen varias cuentas con este email. Contacte a soporte." });
+    }
+    if (error.message === "APPLE_KEYS_UNAVAILABLE") {
+      console.error("Error en login con Apple: no se pudieron obtener las claves públicas de Apple");
+      return res.status(503).json({ error: "Servicio de Apple no disponible, intenta nuevamente" });
+    }
+    if (error.message === "APPLE_CLIENT_ID_NOT_CONFIGURED") {
+      console.error("Error en login con Apple: APPLE_CLIENT_ID no está configurado");
+    } else {
+      console.error("Error en login con Apple:", error);
+    }
+    return res.status(500).json({ error: "Error interno del servidor" });
+  }
+};
+
 // Logout de usuario
 export const logout = async (req, res) => {
   try {

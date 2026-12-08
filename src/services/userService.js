@@ -6,6 +6,7 @@ import bcrypt from "bcryptjs";
 import crypto from "crypto";
 import jwt from "jsonwebtoken";
 import { OAuth2Client } from "google-auth-library";
+import * as appleAuthService from "./appleAuthService.js";
 import { generateAccessToken } from "../utils/jwtUtils.js";
 import { sendPasswordResetCode, sendPasswordSetupEmail } from "./emailService.js";
 
@@ -175,6 +176,130 @@ export const googleLogin = async (idToken) => {
   return await issueSession(user);
 };
 
+// Soft-deleted accounts keep their apple_id and cannot log in.
+const findActiveByAppleId = async (appleId) => {
+  const match = await userRepository.findByAppleIdIncludingDeleted(appleId);
+  if (!match) return null;
+  if (match.deleted_at) {
+    throw new Error("Credenciales inválidas");
+  }
+  return await userRepository.findByAppleIdWithMembership(appleId);
+};
+
+const linkOrCreateAppleUser = async ({ sub, email, givenName, familyName }) => {
+  if (!email) {
+    throw new Error("APPLE_EMAIL_REQUIRED");
+  }
+  // Case-insensitive: registration stores emails exactly as typed, so
+  // case-variants can coexist and make the match ambiguous.
+  const matches = await userRepository.findManyByEmailInsensitiveIncludingDeleted(email);
+  if (matches.length > 1) {
+    throw new Error("APPLE_ACCOUNT_CONFLICT");
+  }
+  const existing = matches[0];
+  if (existing) {
+    // Deleted accounts keep their email occupied and cannot log in.
+    if (existing.deleted_at) {
+      throw new Error("Credenciales inválidas");
+    }
+    // Safe to link: Apple verified ownership of this email.
+    // Clear the password: registration does not verify emails, so a third
+    // party could have pre-registered this address with a password they know.
+    await userRepository.linkAppleId(existing.id, { apple_id: sub, password: null });
+  } else {
+    await userRepository.create({
+      email,
+      apple_id: sub,
+      name: givenName,
+      last_name: familyName,
+      password: null,
+    });
+  }
+};
+
+// The code exchange is best-effort: it only enables revocation on account deletion,
+// so a failure must not block the login.
+const storeAppleRefreshToken = async (userId, sub, authorizationCode, clientId) => {
+  if (!authorizationCode || !appleAuthService.isRevocationConfigured()) return;
+  try {
+    const { refreshToken, sub: codeSub } = await appleAuthService.exchangeAuthorizationCode(
+      authorizationCode,
+      clientId,
+    );
+    if (codeSub !== sub) return;
+    await userRepository.setAppleRefreshToken(userId, refreshToken);
+  } catch (error) {
+    console.error("No se pudo guardar el refresh token de Apple:", error.message);
+  }
+};
+
+const cleanName = (value) => (typeof value === "string" && value.trim() ? value.trim() : null);
+
+// fullName is only sent by Apple on the first authorization, so it is used
+// solely when this login creates the account. The email is read from the
+// verified token, never from the request body.
+export const appleLogin = async ({ identityToken, authorizationCode, fullName }) => {
+  const clientId = process.env.APPLE_CLIENT_ID;
+  if (!clientId) {
+    throw new Error("APPLE_CLIENT_ID_NOT_CONFIGURED");
+  }
+
+  const payload = await appleAuthService.verifyIdentityToken(identityToken, clientId);
+
+  if (typeof payload.sub !== "string") {
+    throw new Error("INVALID_APPLE_TOKEN");
+  }
+  const hasEmail = typeof payload.email === "string" && payload.email !== "";
+  // Apple sends email_verified as the string "true" or as a boolean.
+  if (hasEmail && payload.email_verified !== true && payload.email_verified !== "true") {
+    throw new Error("APPLE_EMAIL_NOT_VERIFIED");
+  }
+
+  const { sub } = payload;
+  const email = hasEmail ? payload.email.toLowerCase() : null;
+
+  let user = await findActiveByAppleId(sub);
+  if (!user) {
+    try {
+      await linkOrCreateAppleUser({
+        sub,
+        email,
+        givenName: cleanName(fullName?.givenName),
+        familyName: cleanName(fullName?.familyName),
+      });
+    } catch (error) {
+      // Concurrent first login: another request already created/linked this apple_id.
+      if (error.code !== "P2002") throw error;
+    }
+    user = await findActiveByAppleId(sub);
+  }
+  if (!user) {
+    throw new Error("Credenciales inválidas");
+  }
+
+  await storeAppleRefreshToken(user.id, sub, authorizationCode, clientId);
+
+  return await issueSession(user);
+};
+
+// Apple requires revoking its token when the user deletes the account.
+// Best-effort: the deletion itself must not fail because of Apple.
+const revokeAppleAccess = async (userId) => {
+  const credentials = await userRepository.findAppleCredentials(userId);
+  if (!credentials?.apple_refresh_token) return;
+
+  const clientId = process.env.APPLE_CLIENT_ID;
+  if (!clientId || !appleAuthService.isRevocationConfigured()) {
+    console.warn(`Apple no está configurado: no se revocó el token del usuario ${userId}`);
+    return;
+  }
+  try {
+    await appleAuthService.revokeRefreshToken(credentials.apple_refresh_token, clientId);
+    await userRepository.setAppleRefreshToken(userId, null);
+  } catch (error) {
+    console.error(`No se pudo revocar el token de Apple del usuario ${userId}:`, error.message);
+  }
+};
 
 export const getUsers = async () => {
   return await userRepository.findAll();
@@ -345,7 +470,9 @@ export const deleteUser = async (actorId, targetUserId) => {
     }
   }
 
-  return await userRepository.softDelete(targetUserId);
+  const deleted = await userRepository.softDelete(targetUserId);
+  await revokeAppleAccess(targetUserId);
+  return deleted;
 };
 
 export const updateUser = async (userId, data) => {

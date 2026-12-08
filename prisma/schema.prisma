@@ -12,6 +12,8 @@ model User {
   email                       String                  @unique
   password                    String?
   google_id                   String?                 @unique @map("google_id")
+  apple_id                    String?                 @unique @map("apple_id")
+  apple_refresh_token         String?                 @map("apple_refresh_token")
   name                        String?
   last_name                   String?
   created_at                  DateTime                @default(now())
