@@ -73,17 +73,73 @@ export const recalculateTargets = async (userId, tx = prisma) => {
 };
 
 /**
- * Recalculates targets only when the user already has stored targets. Used as
- * a hook from userService's profile update so an unrelated edit never creates
- * targets for a user who hasn't set up DailyFit yet, and never fails the
- * profile update when the profile is still incomplete for BMR calculation.
+ * Pushes freshly computed targets into today's log and any future-day logs
+ * ("today" is the client's local date when given, else the UTC date) and recomputes their
+ * status from the consumed totals. Past days stay frozen.
  */
-export const recalculateTargetsIfExists = async (userId) => {
-  const existing = await dailyfitRepository.findTargetsByUserId(userId);
-  if (!existing) return null;
+const applyTargetsToCurrentAndFutureLogs = async (userId, targets, clientDate) => {
+  const now = new Date();
+  const today =
+    clientDate ?? new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
 
+  const updatedLogs = await prisma.$transaction(async (tx) => {
+    const logs = await dailyfitRepository.findLogsFromDate(userId, today, tx);
+    const updated = [];
+
+    for (const log of logs) {
+      const status = getDayStatus(
+        {
+          calories: log.consumed_calories,
+          protein_g: Number(log.consumed_protein_g),
+          fat_g: Number(log.consumed_fat_g),
+          carbs_g: Number(log.consumed_carbs_g),
+        },
+        {
+          calories: targets.calories,
+          protein_g: Number(targets.protein_g),
+          fat_g: Number(targets.fat_g),
+          carbs_g: Number(targets.carbs_g),
+        },
+      );
+      updated.push(await dailyfitRepository.updateDailyLogTargets(log.id, targets, status, tx));
+    }
+
+    return updated;
+  });
+
+  const todayLog = updatedLogs.find((log) => log.log_date.getTime() === today.getTime());
+  if (todayLog) await registerStreakActivityIfCompleted(userId, todayLog);
+};
+
+/** Serializes stored targets: several fields are Decimal in Prisma. */
+const serializeTargets = (targets) => ({
+  calories: targets.calories,
+  protein_g: Number(targets.protein_g),
+  fat_g: Number(targets.fat_g),
+  carbs_g: Number(targets.carbs_g),
+  bmr: Number(targets.bmr),
+  tdee: Number(targets.tdee),
+  activity_factor: Number(targets.activity_factor),
+  created_at: targets.created_at,
+  updated_at: targets.updated_at,
+});
+
+/** Current stored targets in API shape, or null when the user has none yet. */
+export const getStoredTargets = async (userId) => {
+  const existing = await dailyfitRepository.findTargetsByUserId(userId);
+  return existing ? serializeTargets(existing) : null;
+};
+
+/**
+ * Recalculates (creating if missing) the targets after an explicit profile
+ * edit. Returns them in API shape, or null when the profile is still
+ * incomplete for the BMR calculation, so the edit itself never fails.
+ */
+export const recalculateTargetsForProfileEdit = async (userId, clientDate) => {
   try {
-    return await recalculateTargets(userId);
+    const targets = await recalculateTargets(userId);
+    await applyTargetsToCurrentAndFutureLogs(userId, targets, clientDate);
+    return serializeTargets(targets);
   } catch (error) {
     if (error.message === "INCOMPLETE_PROFILE") return null;
     throw error;

@@ -1,5 +1,6 @@
 import * as userService from "../services/userService.js";
 import * as accessService from "../services/accessService.js";
+import { validateProfileUpdate } from "../utils/profileValidation.js";
 
 // Registro de usuario
 export const register = async (req, res) => {
@@ -188,59 +189,47 @@ export const getUserById = async (req, res) => {
 // Actualizar usuario
 export const updateUser = async (req, res) => {
   const { id } = req.params;
-  let data = req.body;
+  const body = req.body;
 
-  // Validación: verificar que req.body exista
-  if (!data || typeof data !== "object") {
-    return res.status(400).json({ error: "Datos inválidos." });
+  if (req.user.userId !== id) {
+    return res.status(403).json({
+      error: "No tienes permiso para editar este usuario.",
+      code: "FORBIDDEN",
+    });
   }
 
-  // Prevenir actualización de campos sensibles o inmutables
-  const {
-    id: _,
-    email,
-    password,
-    created_at,
-    updated_at,
-    goal_id, // Extraer goal_id para manejarlo por separado
-    ...allowedData
-  } = data;
-
-  // Si viene goal_id, convertirlo a la relación correcta
-  if (goal_id !== undefined) {
-    allowedData.goals = {
-      connect: { id: goal_id },
-    };
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return res.status(400).json({ error: "Datos inválidos.", code: "VALIDATION_ERROR" });
   }
 
-  // Validación: comprobar si hay datos para actualizar DESPUÉS de filtrar
-  if (Object.keys(allowedData).length === 0) {
-    return res
-      .status(400)
-      .json({ error: "No se proporcionaron datos válidos para actualizar." });
+  const { data, errors, clientDate } = validateProfileUpdate(body);
+
+  if (errors.length > 0) {
+    return res.status(400).json({
+      error: errors[0].message,
+      code: "VALIDATION_ERROR",
+      details: errors,
+    });
   }
 
-  // Si viene date_of_birth, asegurarse de que es un objeto Date
-  if (allowedData.date_of_birth) {
-    allowedData.date_of_birth = new Date(allowedData.date_of_birth);
-  }
-
-  // Validar que no haya day_id duplicados en user_training_days
-  if (allowedData.user_training_days?.create) {
-    const dayIds = allowedData.user_training_days.create.map(d => d.day_id);
-    const uniqueDayIds = new Set(dayIds);
-
-    if (dayIds.length !== uniqueDayIds.size) {
-      return res.status(400).json({
-        error: "No se pueden asignar días de entrenamiento duplicados."
-      });
-    }
+  if (Object.keys(data).length === 0) {
+    return res.status(400).json({
+      error: "No se proporcionaron datos válidos para actualizar.",
+      code: "NO_VALID_FIELDS",
+    });
   }
 
   try {
-    const updatedUser = await userService.updateUser(id, allowedData);
+    const updatedUser = await userService.updateUser(id, data, { clientDate });
     res.json(updatedUser);
   } catch (error) {
+    if (error.message === "GOAL_NOT_FOUND") {
+      return res.status(400).json({
+        error: "El objetivo (goal_id) no existe.",
+        code: "VALIDATION_ERROR",
+        details: [{ field: "goal_id", message: "El objetivo (goal_id) no existe." }],
+      });
+    }
     if (error.code === "P2025") {
       return res.status(404).json({ error: "Usuario no encontrado." });
     }

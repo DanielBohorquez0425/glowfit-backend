@@ -84,6 +84,26 @@ export const updateDailyLogTotals = async (logId, totals, tx = prisma) => {
   });
 };
 
+/** Daily logs dated `fromDate` or later (today and future days), with their consumed totals. */
+export const findLogsFromDate = async (userId, fromDate, tx = prisma) => {
+  return await tx.daily_nutrition_logs.findMany({
+    where: { user_id: userId, log_date: { gte: fromDate } },
+  });
+};
+
+export const updateDailyLogTargets = async (logId, targets, status, tx = prisma) => {
+  return await tx.daily_nutrition_logs.update({
+    where: { id: logId },
+    data: {
+      target_calories: targets.calories,
+      target_protein_g: targets.protein_g,
+      target_fat_g: targets.fat_g,
+      target_carbs_g: targets.carbs_g,
+      status,
+    },
+  });
+};
+
 /** Logs within [from, to], for calendar rendering. Missing days simply have no row. */
 export const findLogsInRange = async (userId, from, to, tx = prisma) => {
   return await tx.daily_nutrition_logs.findMany({
