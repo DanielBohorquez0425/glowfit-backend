@@ -475,7 +475,12 @@ export const deleteUser = async (actorId, targetUserId) => {
   return deleted;
 };
 
-export const updateUser = async (userId, data) => {
+export const updateUser = async (userId, data, { clientDate } = {}) => {
+  if (data.goals !== undefined) {
+    const goalExists = await userRepository.goalExists(data.goals.connect.id);
+    if (!goalExists) throw new Error("GOAL_NOT_FOUND");
+  }
+
   // Si se actualizan weight o height, calcular el IMC automáticamente
   if (data.weight !== undefined || data.height !== undefined) {
     // Obtener los valores actuales del usuario si no están en data
@@ -493,8 +498,8 @@ export const updateUser = async (userId, data) => {
 
   const updatedUser = await userRepository.update(userId, data);
 
-  // Refresh DailyFit nutrition targets when a field they depend on changed.
-  // goal_id arrives here as `goals: { connect: { id } }` (see userController).
+  // Recalculate DailyFit nutrition targets (creating them if missing) when a
+  // field they depend on changed. goal_id arrives here as `goals: { connect }`.
   const touchesNutritionInputs =
     data.weight !== undefined ||
     data.height !== undefined ||
@@ -503,11 +508,21 @@ export const updateUser = async (userId, data) => {
     data.goals !== undefined ||
     data.user_training_days !== undefined;
 
-  if (touchesNutritionInputs) {
-    await dailyfitService.recalculateTargetsIfExists(userId);
+  if (!touchesNutritionInputs) {
+    const current = await dailyfitService.getStoredTargets(userId);
+    return {
+      ...updatedUser,
+      nutrition_targets: current,
+      nutrition_targets_status: "UNCHANGED",
+    };
   }
 
-  return updatedUser;
+  const recalculated = await dailyfitService.recalculateTargetsForProfileEdit(userId, clientDate);
+  return {
+    ...updatedUser,
+    nutrition_targets: recalculated,
+    nutrition_targets_status: recalculated ? "RECALCULATED" : "INCOMPLETE_PROFILE",
+  };
 };
 
 export const getUserActivity = async (userId, options) => {

@@ -121,10 +121,18 @@ Request → Route → Controller (validate) → Service (business logic) → Rep
 | PATCH | `/users/profile/switch-role` | Required | Switch active gym role |
 | GET | `/users/all-users` | Required | List all users |
 | GET | `/users/:id` | Required | Get user by ID |
-| PUT | `/users/:id` | Required | Update user profile |
+| PUT | `/users/:id` | Required (own id only) | Update own profile; recalculates DailyFit targets (see below) |
 | GET | `/users/:id/activity` | Required | Get user routine completions (paginated) |
 | GET | `/users/:id/activity/weekly` | Required | Get weekly activity summary |
 | PATCH | `/users/:userId/active-routine` | Required | Set active routine for a day |
+
+#### `PUT /users/:id` contract
+
+- Only the authenticated user may edit their own id (otherwise `403 {code:"FORBIDDEN"}`).
+- Editable fields: `name`, `last_name`, `date_of_birth` (ISO, not future), `gender`, `goal_id` (existing goal), `height` (50-260 cm), `weight` (20-500 kg), `level` (`beginner|intermediate|advanced`), `has_disability`, `disability_description` (string or null), and training days as either `user_training_days: { create: [{ day_id }] }` or `training_days: [1,3,5]` (ints 1-7, unique, not both). Optional `client_date` (`YYYY-MM-DD`, the user's local day, within ±1 day of the UTC date, never stored) is used as "today" when updating logs; defaults to the UTC date.
+- Echoed read-only fields (`id`, `email`, `password`, `created_at`, `updated_at`, `bmi`, `role`) are ignored; any other key returns `400`.
+- Errors: `400 {error, code:"VALIDATION_ERROR", details:[{field,message}]}`, `400 {code:"NO_VALID_FIELDS"}`, `403 {code:"FORBIDDEN"}`, `404` unknown user.
+- Response: the updated user plus `nutrition_targets` (same shape as `GET /dailyfit/targets`, or `null`) and `nutrition_targets_status`: `RECALCULATED` (a macro input changed; targets upserted and applied to today's and future-day logs, past days stay frozen), `UNCHANGED` (no macro input touched; current stored targets), `INCOMPLETE_PROFILE` (weight/height/date_of_birth missing; `nutrition_targets` is null).
 
 ### Exercises (`/exercises`)
 

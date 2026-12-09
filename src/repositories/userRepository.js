@@ -293,6 +293,11 @@ export const update = async (id, data) => {
   });
 };
 
+export const goalExists = async (goalId) => {
+  const goal = await prisma.goals.findUnique({ where: { id: goalId }, select: { id: true } });
+  return goal !== null;
+};
+
 export const getUserActivity = async (userId, options = {}) => {
   const { limit = 10, offset = 0, startDate, endDate, month } = options;
 
