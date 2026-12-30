@@ -21,8 +21,8 @@ const RANGE_MONTHS = { "1m": 1, "3m": 3, "1y": 12 };
  * vigencia arranca el día siguiente a su vencimiento actual, así no pierde los
  * días que ya pagó. Si ya venció, arranca hoy.
  *
- * `plan_name` y `amount` se guardan como snapshot en el pago: si el gym cambia
- * el precio del plan más adelante, el historial de Caja no se altera.
+ * `plan_name`, `amount` y la duración se guardan como snapshot en el pago: si el
+ * gym edita el plan más adelante, el historial de Caja no se altera.
  *
  * La autorización (GYM_ADMIN del gym) se hace en el middleware.
  *
@@ -82,6 +82,8 @@ export const assignPlan = async (gymId, userId, input) => {
       user_id: userId,
       plan_id: plan.id,
       plan_name: plan.name,
+      duration_value: plan.duration_value,
+      duration_unit: plan.duration_unit,
       amount: resolvedAmount,
       currency: plan.currency,
       start_date: resolvedStart,

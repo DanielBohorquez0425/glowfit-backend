@@ -355,8 +355,8 @@ model gym_plans {
   @@index([gym_id, is_active], map: "idx_gym_plans_gym_active")
 }
 
-/// Libro de pagos (Caja). Inmutable: `plan_name` y `amount` son snapshots del
-/// plan al momento del cobro, para que cambiar el precio de un plan no altere
+/// Libro de pagos (Caja). Inmutable: `plan_name`, `amount` y la duración son
+/// snapshots del plan al momento del cobro, para que editar un plan no altere
 /// el historial. Un pago se anula con `voided_at`, nunca se borra.
 model gym_plan_payments {
   id             String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
@@ -365,7 +365,10 @@ model gym_plan_payments {
   user_id        String          @db.Uuid
   plan_id        String?         @db.Uuid
   plan_name      String          @db.VarChar(100)
-  amount         Decimal         @db.Decimal(12, 2)
+  /// Null on payments registered before the snapshot existed.
+  duration_value Int?
+  duration_unit  plan_duration_unit?
+  amount        Decimal         @db.Decimal(12, 2)
   currency       String          @default("COP") @db.VarChar(3)
   start_date     DateTime        @db.Date
   end_date       DateTime        @db.Date

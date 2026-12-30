@@ -22,6 +22,17 @@ const mapPayment = (payment) => ({
 });
 
 /**
+ * Payments registered before the duration snapshot fall back to the current
+ * plan, and to null if that plan was deleted.
+ */
+const paymentDuration = (payment) => {
+  const source = payment.duration_value ? payment : payment.gym_plans;
+  return source
+    ? { value: source.duration_value, unit: source.duration_unit }
+    : null;
+};
+
+/**
  * POST /gyms/:gymId/members/:userId/plan
  *
  * Activa un plan para un socio: registra el pago y extiende su vigencia.
@@ -160,8 +171,8 @@ export const listPayments = async (req, res) => {
  *   - page (default: 1)
  *   - limit (default: 20, max: 100)
  *
- * `duration` viene del plan y es null si el plan fue eliminado; el período
- * vigente real es `start_date`/`end_date`.
+ * `duration` es el snapshot guardado en el pago; el período vigente real es
+ * `start_date`/`end_date`.
  */
 export const listMyPayments = async (req, res) => {
   try {
@@ -188,9 +199,7 @@ export const listMyPayments = async (req, res) => {
         paid_at: payment.paid_at,
         start_date: payment.start_date,
         end_date: payment.end_date,
-        duration: payment.gym_plans
-          ? { value: payment.gym_plans.duration_value, unit: payment.gym_plans.duration_unit }
-          : null,
+        duration: paymentDuration(payment),
       })),
       pagination: {
         total,
