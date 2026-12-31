@@ -25,6 +25,13 @@ export const acceptInvitation = async (id) => {
   });
 };
 
+export const updateInvitationExpiry = async (id, expires_at) => {
+  return await prisma.gym_invitations.update({
+    where: { id },
+    data: { expires_at },
+  });
+};
+
 export const getInvitationByUserEmail = async (email) => {
   return await prisma.gym_invitations.findMany({
     where: { email },

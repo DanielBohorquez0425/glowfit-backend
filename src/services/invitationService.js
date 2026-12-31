@@ -1,6 +1,7 @@
 import * as invitationRepository from "../repositories/invitationRepository.js";
 import * as gymMembershipRepository from "../repositories/gymMembershipRepository.js";
 import * as userRepository from "../repositories/userRepository.js";
+import { effectiveExpiry, isExpired, nextExpiry } from "../utils/invitationExpiry.js";
 
 export const sendInvitation = async (invitationData) => {
   const { email, gym_id } = invitationData;
@@ -13,7 +14,10 @@ export const sendInvitation = async (invitationData) => {
     throw new Error("Este usuario ya ha sido invitado a este gimnasio");
   }
 
-  return await invitationRepository.sendInvitation(invitationData);
+  return await invitationRepository.sendInvitation({
+    ...invitationData,
+    expires_at: nextExpiry(),
+  });
 };
 
 export const acceptInvitation = async (invitationId, userId) => {
@@ -36,6 +40,10 @@ export const acceptInvitation = async (invitationId, userId) => {
 
   if (invitation.status !== "PENDING") {
     throw new Error("INVITATION_ALREADY_PROCESSED");
+  }
+
+  if (isExpired(invitation)) {
+    throw new Error("INVITATION_EXPIRED");
   }
 
   const existingMembership =
@@ -63,14 +71,16 @@ export const getInvitationsByUserEmail = async (email) => {
   }
   const invitations =
     await invitationRepository.getInvitationByUserEmail(email);
-  return invitations.map((inv) => ({
-    id: inv.id,
-    email: inv.email,
-    status: inv.status,
-    gym_id: inv.gym_id,
-    gym_name: inv.gyms?.name,
-    created_at: inv.created_at,
-  }));
+  return invitations
+    .filter((inv) => !isExpired(inv))
+    .map((inv) => ({
+      id: inv.id,
+      email: inv.email,
+      status: inv.status,
+      gym_id: inv.gym_id,
+      gym_name: inv.gyms?.name,
+      created_at: inv.created_at,
+    }));
 };
 
 
@@ -84,6 +94,48 @@ const buildSummary = (counts) => {
     summary[row.status.toLowerCase()] = amount;
   }
   return summary;
+};
+
+// Shape of one invitation as the gym admin sees it.
+const toGymInvitation = (inv, user) => ({
+  id: inv.id,
+  email: inv.email,
+  status: inv.status,
+  gym_id: inv.gym_id,
+  created_at: inv.created_at,
+  updated_at: inv.updated_at,
+  expires_at: effectiveExpiry(inv),
+  is_expired: isExpired(inv),
+  is_registered: Boolean(user),
+  user: user
+    ? {
+        id: user.id,
+        name: user.name,
+        last_name: user.last_name,
+        registered_at: user.created_at,
+      }
+    : null,
+});
+
+export const resendInvitation = async (gymId, invitationId) => {
+  const invitation =
+    await invitationRepository.findInvitationById(invitationId);
+
+  if (!invitation || invitation.gym_id !== gymId) {
+    throw new Error("INVITATION_NOT_FOUND");
+  }
+
+  if (!isExpired(invitation)) {
+    throw new Error("INVITATION_NOT_EXPIRED");
+  }
+
+  const renewed = await invitationRepository.updateInvitationExpiry(
+    invitationId,
+    nextExpiry(),
+  );
+  const [user] = await userRepository.findManyByEmails([renewed.email]);
+
+  return toGymInvitation(renewed, user);
 };
 
 export const getGymInvitations = async (gymId, { status, page = 1, limit = 10 } = {}) => {
@@ -115,25 +167,8 @@ export const getGymInvitations = async (gymId, { status, page = 1, limit = 10 } 
   return {
     summary,
     pagination: { page, limit, total, totalPages: Math.ceil(total / limit) },
-    invitations: invitations.map((inv) => {
-      const user = usersByEmail.get(inv.email) ?? null;
-      return {
-        id: inv.id,
-        email: inv.email,
-        status: inv.status,
-        gym_id: inv.gym_id,
-        created_at: inv.created_at,
-        updated_at: inv.updated_at,
-        is_registered: Boolean(user),
-        user: user
-          ? {
-              id: user.id,
-              name: user.name,
-              last_name: user.last_name,
-              registered_at: user.created_at,
-            }
-          : null,
-      };
-    }),
+    invitations: invitations.map((inv) =>
+      toGymInvitation(inv, usersByEmail.get(inv.email)),
+    ),
   };
 };
