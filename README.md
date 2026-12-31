@@ -214,7 +214,7 @@ set. `set_number` is optional (auto-assigned by position when omitted).
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
 | GET | `/invitations/user` | Required | Get invitations for user email |
-| GET | `/invitations/gym/:gymId` | GYM_ADMIN | Invitation history of a gym. Query: `status` (`PENDING`\|`ACCEPTED`\|`REJECTED`), `limit`. Returns `{ summary, invitations }`, each invitation flagged with `is_registered` |
+| GET | `/invitations/gym/:gymId` | GYM_ADMIN | Invitation history of a gym. Query: `status` (`PENDING`\|`ACCEPTED`\|`REJECTED`), `page` (default 1), `limit` (1-100, default 10). Returns `{ summary, invitations, pagination: { page, limit, total, totalPages } }`, newest first, each invitation flagged with `is_registered` |
 | POST | `/invitations/send` | Required | Send gym invitation |
 | PATCH | `/invitations/:id/accepted` | Required | Accept invitation (only the user whose email matches the invitation, case-insensitive; others get 403) |
 

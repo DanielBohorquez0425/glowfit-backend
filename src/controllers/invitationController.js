@@ -99,18 +99,27 @@ export const getInvitationsByUserEmail = async (req, res) => {
 export const listGymInvitations = async (req, res) => {
   try {
     const { gymId } = req.params;
-    const { status, limit } = req.query;
+    const { status, page, limit } = req.query;
+
+    const parsedPage = page === undefined ? undefined : Number(page);
+    if (parsedPage !== undefined && (!Number.isSafeInteger(parsedPage) || parsedPage < 1)) {
+      return res.status(400).json({
+        message: "page debe ser un entero positivo",
+        success: false,
+      });
+    }
 
     const parsedLimit = limit === undefined ? undefined : Number(limit);
-    if (parsedLimit !== undefined && (!Number.isInteger(parsedLimit) || parsedLimit < 1)) {
+    if (parsedLimit !== undefined && (!Number.isInteger(parsedLimit) || parsedLimit < 1 || parsedLimit > 100)) {
       return res.status(400).json({
-        message: "limit debe ser un entero positivo",
+        message: "limit debe ser un entero entre 1 y 100",
         success: false,
       });
     }
 
     const result = await invitationService.getGymInvitations(gymId, {
       status: status ? String(status).toUpperCase() : undefined,
+      page: parsedPage,
       limit: parsedLimit,
     });
 
