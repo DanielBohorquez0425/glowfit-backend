@@ -11,7 +11,7 @@ export const sendInvitation = async (invitationData) => {
   );
 
   if (existingInvitation) {
-    throw new Error("Este usuario ya ha sido invitado a este gimnasio");
+    throw new Error("INVITATION_ALREADY_EXISTS");
   }
 
   return await invitationRepository.sendInvitation({
