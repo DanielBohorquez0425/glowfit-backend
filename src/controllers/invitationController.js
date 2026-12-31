@@ -27,7 +27,10 @@ export const acceptInvitation = async (req, res) => {
     if (!id) {
       return res.status(400).json({ message: "ID requerido", success: false });
     }
-    const result = await invitationService.acceptInvitation(id);
+    const result = await invitationService.acceptInvitation(
+      id,
+      req.user.userId,
+    );
     res.status(200).json({
       message: "Invitación aceptada exitosamente",
       success: true,
@@ -43,6 +46,12 @@ export const acceptInvitation = async (req, res) => {
         success: false,
       });
     }
+    if (error.message === "NOT_INVITEE") {
+      return res.status(403).json({
+        message: "Esta invitación pertenece a otro usuario",
+        success: false,
+      });
+    }
     if (error.message === "INVITATION_ALREADY_PROCESSED") {
       return res.status(409).json({
         message: "La invitación ya fue procesada anteriormente",
@@ -51,8 +60,7 @@ export const acceptInvitation = async (req, res) => {
     }
     if (error.message === "USER_NOT_FOUND") {
       return res.status(404).json({
-        message:
-          "No existe un usuario registrado con el email de la invitación",
+        message: "Usuario no encontrado",
         success: false,
       });
     }
