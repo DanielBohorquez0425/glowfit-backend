@@ -13,6 +13,15 @@ export const sendInvitation = async (req, res) => {
       data: invitation,
     });
   } catch (error) {
+    if (error.message === "INVITATION_ALREADY_EXISTS") {
+      return res.status(409).json({
+        message: "Error enviando invitación",
+        success: false,
+        // Clients match on this text too, so it must not change.
+        error: "Este usuario ya ha sido invitado a este gimnasio",
+        code: "INVITATION_ALREADY_EXISTS",
+      });
+    }
     res.status(500).json({
       message: "Error enviando invitación",
       success: false,
