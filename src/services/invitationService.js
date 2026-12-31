@@ -81,13 +81,17 @@ const buildSummary = (counts) => {
   return summary;
 };
 
-export const getGymInvitations = async (gymId, { status, limit } = {}) => {
+export const getGymInvitations = async (gymId, { status, page = 1, limit = 10 } = {}) => {
   if (status && !INVITATION_STATUSES.includes(status)) {
     throw new Error("INVALID_STATUS");
   }
 
   const [invitations, counts] = await Promise.all([
-    invitationRepository.findInvitationsByGymId(gymId, { status, limit }),
+    invitationRepository.findInvitationsByGymId(gymId, {
+      status,
+      skip: (page - 1) * limit,
+      take: limit,
+    }),
     invitationRepository.countInvitationsByStatus(gymId),
   ]);
 
@@ -100,8 +104,12 @@ export const getGymInvitations = async (gymId, { status, limit } = {}) => {
     : [];
   const usersByEmail = new Map(users.map((user) => [user.email, user]));
 
+  const summary = buildSummary(counts);
+  const total = status ? summary[status.toLowerCase()] : summary.total;
+
   return {
-    summary: buildSummary(counts),
+    summary,
+    pagination: { page, limit, total, totalPages: Math.ceil(total / limit) },
     invitations: invitations.map((inv) => {
       const user = usersByEmail.get(inv.email) ?? null;
       return {

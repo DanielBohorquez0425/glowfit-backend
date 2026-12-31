@@ -32,11 +32,12 @@ export const getInvitationByUserEmail = async (email) => {
   });
 };
 
-export const findInvitationsByGymId = async (gym_id, { status, limit } = {}) => {
+export const findInvitationsByGymId = async (gym_id, { status, skip, take } = {}) => {
   return await prisma.gym_invitations.findMany({
     where: { gym_id, ...(status ? { status } : {}) },
-    orderBy: { created_at: "desc" },
-    ...(limit ? { take: limit } : {}),
+    orderBy: [{ created_at: "desc" }, { id: "desc" }],
+    skip,
+    take,
   });
 };
 
