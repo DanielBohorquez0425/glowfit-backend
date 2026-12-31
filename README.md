@@ -213,10 +213,11 @@ set. `set_number` is optional (auto-assigned by position when omitted).
 
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
-| GET | `/invitations/user` | Required | Get invitations for user email |
-| GET | `/invitations/gym/:gymId` | GYM_ADMIN | Invitation history of a gym. Query: `status` (`PENDING`\|`ACCEPTED`\|`REJECTED`), `page` (default 1), `limit` (1-100, default 10). Returns `{ summary, invitations, pagination: { page, limit, total, totalPages } }`, newest first, each invitation flagged with `is_registered` |
+| GET | `/invitations/user` | Required | Get invitations for user email, without expired pending ones |
+| GET | `/invitations/gym/:gymId` | GYM_ADMIN | Invitation history of a gym. Query: `status` (`PENDING`\|`ACCEPTED`\|`REJECTED`), `page` (default 1), `limit` (1-100, default 10). Returns `{ summary, invitations, pagination: { page, limit, total, totalPages } }`, newest first, each invitation flagged with `is_registered` and carrying `expires_at` and `is_expired` |
+| POST | `/invitations/gym/:gymId/:id/resend` | GYM_ADMIN | Renew an expired pending invitation for 7 more days (no email is sent). 404 if it is not in the gym, 409 if it is not expired and pending |
 | POST | `/invitations/send` | Required | Send gym invitation |
-| PATCH | `/invitations/:id/accepted` | Required | Accept invitation (only the user whose email matches the invitation, case-insensitive; others get 403) |
+| PATCH | `/invitations/:id/accepted` | Required | Accept invitation (only the user whose email matches the invitation, case-insensitive; others get 403; an expired one gets 410). Invitations expire after 7 days |
 
 ### DailyFit — Calorie Counter (`/dailyfit`)
 

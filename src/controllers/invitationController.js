@@ -58,6 +58,12 @@ export const acceptInvitation = async (req, res) => {
         success: false,
       });
     }
+    if (error.message === "INVITATION_EXPIRED") {
+      return res.status(410).json({
+        message: "La invitación expiró",
+        success: false,
+      });
+    }
     if (error.message === "USER_NOT_FOUND") {
       return res.status(404).json({
         message: "Usuario no encontrado",
@@ -74,6 +80,33 @@ export const acceptInvitation = async (req, res) => {
       message: "Error aceptando invitación",
       success: false,
       error: error.message,
+    });
+  }
+};
+
+export const resendInvitation = async (req, res) => {
+  try {
+    const { gymId, id } = req.params;
+    const invitation = await invitationService.resendInvitation(gymId, id);
+    res.status(200).json({ success: true, data: invitation });
+  } catch (error) {
+    // P2023: the id is not a valid UUID, so no such invitation exists.
+    if (error.message === "INVITATION_NOT_FOUND" || error.code === "P2023") {
+      return res.status(404).json({
+        message: "Invitación no encontrada",
+        success: false,
+      });
+    }
+    if (error.message === "INVITATION_NOT_EXPIRED") {
+      return res.status(409).json({
+        message: "Solo se puede reenviar una invitación pendiente y vencida",
+        success: false,
+      });
+    }
+    console.error("resendInvitation failed:", error);
+    res.status(500).json({
+      message: "Error reenviando invitación",
+      success: false,
     });
   }
 };
