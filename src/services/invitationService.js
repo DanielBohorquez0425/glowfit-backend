@@ -16,7 +16,7 @@ export const sendInvitation = async (invitationData) => {
   return await invitationRepository.sendInvitation(invitationData);
 };
 
-export const acceptInvitation = async (invitationId) => {
+export const acceptInvitation = async (invitationId, userId) => {
   const invitation =
     await invitationRepository.findInvitationById(invitationId);
 
@@ -24,13 +24,18 @@ export const acceptInvitation = async (invitationId) => {
     throw new Error("INVITATION_NOT_FOUND");
   }
 
-  if (invitation.status !== "PENDING") {
-    throw new Error("INVITATION_ALREADY_PROCESSED");
-  }
-
-  const user = await userRepository.findByEmail(invitation.email);
+  const user = await userRepository.findById(userId);
   if (!user) {
     throw new Error("USER_NOT_FOUND");
+  }
+
+  // Ownership is checked before status so other users learn nothing about it.
+  if (user.email.toLowerCase() !== invitation.email.toLowerCase()) {
+    throw new Error("NOT_INVITEE");
+  }
+
+  if (invitation.status !== "PENDING") {
+    throw new Error("INVITATION_ALREADY_PROCESSED");
   }
 
   const existingMembership =
